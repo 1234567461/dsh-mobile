@@ -64,7 +64,7 @@ object LocalRuntime {
      *
      * 原因：Android 10 起，SELinux 不再允许 untrusted_app 执行 app_data_file，
      * 也就是 /data/user/0/<包名>/files 下的任何二进制 —— 表现就是 error=13 Permission denied，
-     * 而且 chmod +x / setExecutable 完全无效（试一百次也一样）。
+     * 而且 chmod +x / setExecutable 完全无效。
      * apk 自己的 lib 目录（apk_data_file）仍然允许 execute，所以从那里跑。
      * 依赖库则可以从私有目录加载：mmap 只要读权限，不需要执行权限。
      */
@@ -199,7 +199,6 @@ object LocalRuntime {
         val archive = archiveName(plan.distro)
         val cache = File(ctx.cacheDir, archive)
 
-        // 选中的镜像优先，其余作为自动回落
         val ordered = listOf(plan.mirror) + mirrors.filter { it.id != plan.mirror.id }
         var ok = false
         for (m in ordered) {
@@ -327,9 +326,6 @@ object LocalRuntime {
         return false
     }
 
-    @Volatile
-    private var running: Process? = null
-
     /** 在 proot 里执行一条命令，实时回传输出 */
     fun exec(
         command: String,
@@ -408,11 +404,7 @@ object LocalRuntime {
     }
 
     /** 真装一个 DSH 插件：走 proot 里的 dsh CLI，输出实时回传 */
-    fun installPlugin(cmd: String, onLog: (String) -> Boolean = { true }) {
-        // 占位，实际签名见下
-    }
-
-    fun installPlugin(cmd: String, onLog: (String) -> Unit, unused: Int = 0): Boolean {
+    fun installPlugin(cmd: String, onLog: (String) -> Unit): Boolean {
         if (!Prefs.bootstrapDone) {
             onLog("× 还没装 dsh，先跑一遍初始化向导")
             return false
