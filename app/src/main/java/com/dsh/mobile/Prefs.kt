@@ -17,6 +17,10 @@ object Prefs {
         }
     }
 
+    private fun ensure(ctx: Context) {
+        if (!::sp.isInitialized) init(ctx)
+    }
+
     // ---- 引擎 ----
     var engineMode: Int
         get() = sp.getInt("engine_mode", MODE_LOCAL)
@@ -116,6 +120,39 @@ object Prefs {
         get() = sp.getBoolean("bootstrap_done", false)
         set(v) = sp.edit().putBoolean("bootstrap_done", v).apply()
 
+    /** 向导全部跑完 */
+    var setupDone: Boolean
+        get() = sp.getBoolean("setup_done", false)
+        set(v) = sp.edit().putBoolean("setup_done", v).apply()
+
+    /** 用户在向导里点了「以后再说」，之后不再自动弹出 */
+    var wizardSkipped: Boolean
+        get() = sp.getBoolean("wizard_skipped", false)
+        set(v) = sp.edit().putBoolean("wizard_skipped", v).apply()
+
+    var distroId: String
+        get() = sp.getString("distro_id", "ubuntu2404") ?: "ubuntu2404"
+        set(v) = sp.edit().putString("distro_id", v).apply()
+
+    var distroLabel: String
+        get() = sp.getString("distro_label", "Ubuntu 24.04 LTS") ?: "Ubuntu 24.04 LTS"
+        set(v) = sp.edit().putString("distro_label", v).apply()
+
+    var nodeMajor: String
+        get() = sp.getString("node_major", "20") ?: "20"
+        set(v) = sp.edit().putString("node_major", v).apply()
+
+    /** 勾选要挂进 proot 的外部目录 id，逗号分隔 */
+    var mountIds: String
+        get() = sp.getString("mount_ids", "") ?: ""
+        set(v) = sp.edit().putString("mount_ids", v).apply()
+
+    /** 用户手填的宿主任意路径，一行一个 */
+    var customMounts: String
+        get() = sp.getString("custom_mounts", "") ?: ""
+        set(v) = sp.edit().putString("custom_mounts", v).apply()
+
+
     // ---- 供应商 ----
     var providersJson: String
         get() = sp.getString("providers", "") ?: ""
@@ -133,6 +170,7 @@ object Prefs {
     var totalCostCents: Long
         get() = sp.getLong("cost_cents", 0L)
         set(v) = sp.edit().putLong("cost_cents", v).apply()
+
 
     var approvalsJson: String
         get() = sp.getString("approvals", "") ?: ""
@@ -158,6 +196,7 @@ object Prefs {
         get() = sp.getString("market", "https://www.dsh.so/plugins") ?: ""
         set(v) = sp.edit().putString("market", v).apply()
 
+
     var expensesJson: String
         get() = sp.getString("expenses", "") ?: ""
         set(v) = sp.edit().putString("expenses", v).apply()
@@ -165,6 +204,7 @@ object Prefs {
     var todosJson: String
         get() = sp.getString("todos", "") ?: ""
         set(v) = sp.edit().putString("todos", v).apply()
+
 
     var flowsJson: String
         get() = sp.getString("flows", "") ?: ""
