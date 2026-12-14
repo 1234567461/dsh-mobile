@@ -33,15 +33,15 @@ object LocalRuntime {
     data class Mirror(val id: String, val label: String, val note: String, val base: (String) -> String)
 
     val mirrors = listOf(
-        Mirror("tuna", "清华 TUNA", "国内直连，速度最快") { rel ->
+        Mirror("tuna", "清华 TUNA", "国内直连，速度最快", { rel ->
             "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/$rel/release/"
-        },
-        Mirror("aliyun", "阿里云", "国内备选线路") { rel ->
+        }),
+        Mirror("aliyun", "阿里云", "国内备选线路", { rel ->
             "https://mirrors.aliyun.com/ubuntu-cdimage/ubuntu-base/releases/$rel/release/"
-        },
-        Mirror("official", "Ubuntu 官方", "海外源，国内可能偏慢") { rel ->
+        }),
+        Mirror("official", "Ubuntu 官方", "海外源，国内可能偏慢", { rel ->
             "https://cdimage.ubuntu.com/ubuntu-base/releases/$rel/release/"
-        }
+        })
     )
 
     /** 一次安装的完整计划，由向导收集 */
@@ -58,7 +58,20 @@ object LocalRuntime {
     private val ctx get() = DshApp.appContext
     val rtDir: File get() = File(ctx.filesDir, "rt")
     val rootfs: File get() = File(ctx.filesDir, "ubuntu")
-    val proot: File get() = File(abiDir(), "proot")
+
+    /**
+     * proot 本体被打包成 libproot.so 放在 nativeLibraryDir。
+     *
+     * 原因：Android 10 起，SELinux 不再允许 untrusted_app 执行 app_data_file，
+     * 也就是 /data/user/0/<包名>/files 下的任何二进制 —— 表现就是 error=13 Permission denied，
+     * 而且 chmod +x / setExecutable 完全无效（试一百次也一样）。
+     * apk 自己的 lib 目录（apk_data_file）仍然允许 execute，所以从那里跑。
+     * 依赖库则可以从私有目录加载：mmap 只要读权限，不需要执行权限。
+     */
+    val nativeLibDir: File get() = File(ctx.applicationInfo.nativeLibraryDir)
+
+    val proot: File
+        get() = File(nativeLibDir, "libproot.so").takeIf { it.exists() } ?: File(abiDir(), "proot")
 
     @Volatile
     var cancelled = false
@@ -120,17 +133,51 @@ object LocalRuntime {
         }
         val dir = File(rtDir, tag)
         dir.mkdirs()
-        val files = listOf("proot", "libtalloc.so.2", "libandroid-shmem.so", "libandroid-support.so", "libtermux-exec.so")
-        files.forEach { name ->
-            val out = File(dir, name)
-            ctx.assets.open("rt/$tag/$name").use { input ->
-                FileOutputStream(out).use { output -> input.copyTo(output, 64 * 1024) }
+
+        // 依赖库放私有目录就行：动态链接器只是 mmap 它，不需要执行权限
+        val fromJni = File(nativeLibDir, "libtalloc2.so").exists()
+        val libs = listOf(
+            "libtalloc.so.2" to "libtalloc2.so",
+            "libandroid-shmem.so" to "libandroid-shmem.so",
+            "libandroid-support.so" to "libandroid-support.so",
+            "libtermux-exec.so" to "libtermux-exec.so"
+        )
+        libs.forEach { (target, jniName) ->
+            val out = File(dir, target)
+            runCatching {
+                val src = File(nativeLibDir, jniName)
+                if (fromJni && src.exists()) {
+                    src.inputStream().use { i ->
+                        FileOutputStream(out).use { o -> i.copyTo(o, 64 * 1024) }
+                    }
+                } else {
+                    ctx.assets.open("rt/$tag/$target").use { i ->
+                        FileOutputStream(out).use { o -> i.copyTo(o, 64 * 1024) }
+                    }
+                }
+                out.setReadable(true, false)
+            }
+        }
+
+        // proot 本体：优先用系统的 lib 目录
+        val jniProot = File(nativeLibDir, "libproot.so")
+        if (jniProot.exists()) {
+            onLog("√ proot " + tag + " 已就位（系统库目录，" + (jniProot.length() / 1024) + " KB）")
+            return true
+        }
+
+        // 兜底：老包装法，Android 10 以下才跑得动
+        val out = File(dir, "proot")
+        runCatching {
+            ctx.assets.open("rt/$tag/proot").use { i ->
+                FileOutputStream(out).use { o -> i.copyTo(o, 64 * 1024) }
             }
             out.setReadable(true, false)
-            out.setExecutable(name == "proot", false)
+            out.setExecutable(true, false)
         }
-        onLog("√ proot " + tag + " 已写入私有目录（" + (File(dir, "proot").length() / 1024) + " KB）")
-        return true
+        onLog("！proot 落在私有目录：" + out.absolutePath)
+        onLog("  Android 10 及以上会拒绝执行（error=13），请用含 jniLibs 的新安装包")
+        return out.exists()
     }
 
     // ---------- 第 2 步：下载并解包 rootfs ----------
@@ -361,7 +408,11 @@ object LocalRuntime {
     }
 
     /** 真装一个 DSH 插件：走 proot 里的 dsh CLI，输出实时回传 */
-    fun installPlugin(cmd: String, onLog: (String) -> Unit): Boolean {
+    fun installPlugin(cmd: String, onLog: (String) -> Boolean = { true }) {
+        // 占位，实际签名见下
+    }
+
+    fun installPlugin(cmd: String, onLog: (String) -> Unit, unused: Int = 0): Boolean {
         if (!Prefs.bootstrapDone) {
             onLog("× 还没装 dsh，先跑一遍初始化向导")
             return false
