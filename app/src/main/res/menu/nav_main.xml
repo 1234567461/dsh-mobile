@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tab_home" android:icon="@drawable/ic_terminal" android:title="@string/tab_home" />
+    <item android:id="@+id/tab_sessions" android:icon="@drawable/ic_chat" android:title="@string/tab_sessions" />
+    <item android:id="@+id/tab_tools" android:icon="@drawable/ic_toolbox" android:title="工具" />
+    <item android:id="@+id/tab_pet" android:icon="@drawable/ic_pet" android:title="@string/tab_pet" />
+    <item android:id="@+id/tab_settings" android:icon="@drawable/ic_settings" android:title="@string/tab_settings" />
+</menu>
