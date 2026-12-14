@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 7.x 及以下：没有自适应图标，用圆角底色 + 内缩前景合成 -->
+<!-- Android 7.x 及以下：没有自适应图标，用圆角底色 + 前景图合成 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -12,10 +12,6 @@
                 android:endColor="#05070E" />
         </shape>
     </item>
-    <item>
-        <!-- 内缩 14dp，避免 108dp 的前景铺满后贴边被裁 -->
-        <inset
-            android:inset="14dp"
-            android:drawable="@drawable/ic_launcher_foreground" />
-    </item>
+    <!-- PNG 前景自带留白，不再套 inset，避免主体被二次缩小 -->
+    <item android:drawable="@drawable/ic_launcher_whale" />
 </layer-list>
