@@ -11,15 +11,20 @@ object TarExtractor {
 
     private const val BLOCK = 512
 
-    fun extract(input: InputStream, destRoot: File) {
+    class Cancelled : RuntimeException("解包已取消")
+
+    fun extract(input: InputStream, destRoot: File, shouldCancel: () -> Boolean = { false }) {
         destRoot.mkdirs()
         val header = ByteArray(BLOCK)
         var pendingName: String? = null
         var pendingLink: String? = null
         var paxSize: Long = -1
         val paxOverrides = HashMap<String, String>()
+        var guard = 0
 
         while (true) {
+            // 解包 20 万条目里插一次检查，代价可忽略，但能保证「停止」真的停得下来
+            if (++guard and 0xFF == 0 && shouldCancel()) throw Cancelled()
             if (!readFully(input, header, BLOCK)) break
             if (isZeroBlock(header)) break
 
@@ -31,8 +36,8 @@ object TarExtractor {
             val linkName = cstr(header, 157, 100)
 
             var name = if (prefix.isNotEmpty()) "$prefix/$rawName" else rawName
-            pendingName?.let {
-                name = it
+            if (pendingName != null) {
+                name = pendingName!!
                 pendingName = null
             }
             if (paxSize >= 0) {
