@@ -8,6 +8,7 @@ class DshApp : Application() {
         super.onCreate()
         appContext = applicationContext
         Prefs.init(applicationContext)
+        CrashCatcher.install(applicationContext)
     }
 
     companion object {
