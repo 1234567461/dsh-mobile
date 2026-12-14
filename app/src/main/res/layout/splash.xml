@@ -1,41 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 启动页全部用现成控件：ImageView + TextView + 系统自带的不定进度圈。
+     动效走 ViewPropertyAnimator（系统属性动画），不自己 Canvas 绘制，任何机器上都画得出来。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <com.dsh.mobile.ui.SplashView
-        android:id="@+id/splash"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
     <LinearLayout
-        android:id="@+id/brand_block"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_marginBottom="86dp"
-        android:alpha="0"
-        android:gravity="center"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
         android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/iv_logo"
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:alpha="0"
+            android:contentDescription="DSH Mobile"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_launcher_whale" />
 
         <TextView
             android:id="@+id/tv_brand"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:alpha="0"
             android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.26"
+            android:letterSpacing="0.28"
+            android:paddingStart="4dp"
             android:text="DSH MOBILE"
             android:textColor="@color/text"
-            android:textSize="15sp" />
+            android:textSize="17sp" />
 
         <TextView
+            android:id="@+id/tv_sub"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
+            android:alpha="0"
             android:text="DeepSeek Harness · 手机本地运行时"
             android:textColor="@color/text_faint"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="34dp"
+            android:alpha="0"
+            android:indeterminate="true"
+            app:indicatorColor="@color/mint"
+            app:indicatorSize="22dp"
+            app:trackThickness="2dp" />
     </LinearLayout>
 
     <TextView
@@ -44,7 +64,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="22dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="18dp"
         android:alpha="0"
         android:fontFamily="monospace"
         android:textColor="@color/text_faint"

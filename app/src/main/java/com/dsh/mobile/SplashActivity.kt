@@ -1,17 +1,17 @@
 package com.dsh.mobile
 
-import android.animation.ObjectAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import com.dsh.mobile.ui.SplashView
 
 /**
- * 启动页：先把「>_」写出来，再淡入品牌名，然后才进主界面。
- * 时长控制在 1.7s 左右 —— 够看清动画，又不至于让人等。
+ * 启动页：纯现成控件 + 系统属性动画。
+ * 之前那版用 Canvas 手绘「>_」，在部分 ROM 上压根没渲染出来，所以这里改成
+ * ImageView 淡入放大 + Material 自带的转圈进度，交给系统去画，稳。
  */
 class SplashActivity : AppCompatActivity() {
 
@@ -21,41 +21,61 @@ class SplashActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.splash)
 
-        val splash = findViewById<SplashView>(R.id.splash)
-        val brand = findViewById<View>(R.id.brand_block)
+        val logo = findViewById<ImageView>(R.id.iv_logo)
+        val brand = findViewById<TextView>(R.id.tv_brand)
+        val sub = findViewById<TextView>(R.id.tv_sub)
+        val bar = findViewById<View>(R.id.progress)
         val version = findViewById<TextView>(R.id.tv_version)
+
         version.text = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull()?.let { "v$it" } ?: ""
 
-        brand.postDelayed({
-            ObjectAnimator.ofFloat(brand, View.ALPHA, 0f, 1f).apply {
-                duration = 460
-                interpolator = DecelerateInterpolator()
-                start()
-            }
-            brand.translationY = 14f
-            brand.animate().translationY(0f).setDuration(520)
-                .setInterpolator(DecelerateInterpolator()).start()
-        }, 760)
+        // 图标：从 0.88 放大到 1，同时淡入
+        logo.scaleX = 0.88f
+        logo.scaleY = 0.88f
+        logo.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(520L)
+            .setInterpolator(DecelerateInterpolator(1.6f))
+            .start()
 
-        version.postDelayed({
-            ObjectAnimator.ofFloat(version, View.ALPHA, 0f, 1f).apply {
-                duration = 500
-                start()
-            }
-        }, 1150)
+        brand.translationY = 16f
+        brand.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(320L)
+            .setDuration(420L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
 
-        splash.onFinished = { go() }
+        sub.animate()
+            .alpha(1f)
+            .setStartDelay(520L)
+            .setDuration(380L)
+            .start()
 
-        // 动画被系统跳过（例如无障碍里关了动画）时的兜底
-        splash.postDelayed({
-            if (!isFinishing) go()
-        }, 2600)
+        bar.animate()
+            .alpha(1f)
+            .setStartDelay(640L)
+            .setDuration(300L)
+            .start()
+
+        version.animate()
+            .alpha(1f)
+            .setStartDelay(900L)
+            .setDuration(300L)
+            .start()
+
+        // 主计时器 1.65s；下面再挂一个更长的兜底，防止动画被系统整体关掉
+        logo.postDelayed({ go() }, 1650L)
+        logo.postDelayed({ if (!isFinishing) go() }, 2600L)
     }
 
     private fun go() {
-        if (navigated || isFinishing) return
+        if (navigated || isFinishing || isDestroyed) return
         navigated = true
         val target = if (!Prefs.setupDone && !Prefs.wizardSkipped) {
             Intent(this, SetupWizardActivity::class.java)
@@ -63,7 +83,6 @@ class SplashActivity : AppCompatActivity() {
             Intent(this, MainActivity::class.java)
         }
         startActivity(target)
-        // 淡出，别硬切
         overridePendingTransition(R.anim.fade_in, R.anim.fade_out)
         finish()
     }
