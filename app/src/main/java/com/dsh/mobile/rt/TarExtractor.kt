@@ -1,5 +1,6 @@
 package com.dsh.mobile.rt
 
+import android.system.Os
 import java.io.File
 import java.io.InputStream
 
@@ -13,8 +14,14 @@ object TarExtractor {
 
     class Cancelled : RuntimeException("解包已取消")
 
+    /** 上一次解包中创建失败的符号链接数量；不为 0 说明 rootfs 会残缺（/bin、/lib 等是指向 usr 的链接） */
+    @Volatile
+    var lastSymlinkFailures = 0
+        private set
+
     fun extract(input: InputStream, destRoot: File, shouldCancel: () -> Boolean = { false }) {
         destRoot.mkdirs()
+        lastSymlinkFailures = 0
         val header = ByteArray(BLOCK)
         var pendingName: String? = null
         var pendingLink: String? = null
@@ -82,22 +89,33 @@ object TarExtractor {
                     target.parentFile?.mkdirs()
                     val link = pendingLink ?: linkName
                     pendingLink = null
-                    try {
-                        target.delete()
-                        java.nio.file.Files.createSymbolicLink(target.toPath(), java.nio.file.Paths.get(link))
-                    } catch (_: Throwable) {
-                        // 无权限建软链时退化为普通文件，至少不中断解包
-                        target.writeBytes(ByteArray(0))
+                    runCatching { if (target.exists() || target.isDirectory) target.deleteRecursively() }
+                    // Android 上 java.nio.file 到 API 26 才有，且部分 ROM 的 createSymbolicLink 不可靠；
+                    // Os.symlink 是 API 21 就有的底层调用，rootfs 的 /bin -> usr/bin 全靠它。
+                    val ok = runCatching { Os.symlink(link, target.absolutePath) }.isSuccess ||
+                        runCatching {
+                            java.nio.file.Files.createSymbolicLink(
+                                target.toPath(), java.nio.file.Paths.get(link)
+                            )
+                        }.isSuccess
+                    if (!ok) {
+                        lastSymlinkFailures++
+                        runCatching { target.writeBytes(ByteArray(0)) }
                     }
                 }
                 '1' -> {
                     target.parentFile?.mkdirs()
                     val link = pendingLink ?: linkName
                     pendingLink = null
-                    val src = File(destRoot, link.removePrefix("./"))
-                    try {
+                    val src = File(destRoot, link.removePrefix("./").removePrefix("/"))
+                    runCatching {
+                        if (target.exists()) target.deleteRecursively()
                         src.copyTo(target, overwrite = true)
-                    } catch (_: Throwable) {
+                    }.onFailure {
+                        // 硬链接的源还没解出来时，退化成一个软链，语义基本一致
+                        if (!runCatching { Os.symlink(src.absolutePath, target.absolutePath) }.isSuccess) {
+                            lastSymlinkFailures++
+                        }
                     }
                 }
                 '0', '\u0000', '7' -> {
