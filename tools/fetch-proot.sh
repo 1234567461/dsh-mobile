@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 拉取 proot 及其依赖（Termux 官方仓库的二进制），解包到 assets/rt/<abi>/
+# 拉取 proot 及其依赖（Termux 官方仓库的二进制），解包到 assets/rt/<abi>/ 与 jniLibs/<abi>/
 # 仓库里不放二进制：一是体积，二是这些是 GPL/LGPL 组件，让使用者自己取更干净。
 set -e
 
@@ -10,7 +10,7 @@ BASE="https://packages.termux.dev/apt/termux-main/pool/main"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-fetch() { # $1 = termux arch (aarch64 / arm)
+fetch() { # $1=arch(termux: aarch64/arm)
   local want="$1" dest
   if [ "$want" = "aarch64" ]; then dest="arm64"; else dest="arm"; fi
   mkdir -p "$ASSETS/$dest"
@@ -28,16 +28,17 @@ fetch() { # $1 = termux arch (aarch64 / arm)
     dpkg-deb -x "$TMP/$file" "$TMP/x_$want"
   done
 
-  curl -fsSL -o "$TMP/termux-exec.deb" \
-    "$BASE/t/termux-exec/termux-exec_1:2.5.0-1_${want}.deb" || \
-    echo "!! termux-exec 下载失败，可忽略"
+  # termux-exec 里的 LD_PRELOAD 库，proot 会用到
+  curl -fsSL -o "$TMP/termux-exec.deb" "$BASE/t/termux-exec/termux-exec_1:2.5.0-1_${want}.deb" || \
+    echo "!! termux-exec 下载失败，可忽略（部分设备不预载也能跑）"
   [ -f "$TMP/termux-exec.deb" ] && dpkg-deb -x "$TMP/termux-exec.deb" "$TMP/x_$want" || true
 
-  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/bin/proot" "$ASSETS/$dest/proot"
   cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libtalloc.so.2.5.0" "$ASSETS/$dest/libtalloc.so.2"
-  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libandroid-shmem.so" "$ASSETS/$dest/" || true
-  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libandroid-support.so" "$ASSETS/$dest/" || true
-  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libtermux-exec.so" "$ASSETS/$dest/" || true
+  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libandroid-shmem.so" "$ASSETS/$dest/" 2>/dev/null || \
+    cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libandroid-shmem.so.0" "$ASSETS/$dest/libandroid-shmem.so" 2>/dev/null || true
+  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libandroid-support.so" "$ASSETS/$dest/" 2>/dev/null || true
+  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/bin/proot" "$ASSETS/$dest/proot"
+  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libtermux-exec.so" "$ASSETS/$dest/" 2>/dev/null || true
 
   chmod 644 "$ASSETS/$dest"/* || true
   chmod 755 "$ASSETS/$dest/proot" || true
@@ -45,4 +46,39 @@ fetch() { # $1 = termux arch (aarch64 / arm)
 }
 
 for a in $ARCHS; do fetch "$a"; done
-echo "==> 完成。assets/rt 下的二进制已在 .gitignore 中排除，不要提交。"
+
+# ---------------------------------------------------------------
+# 2) 把二进制同时铺到 jniLibs：Android 10 起私有目录（files/）不允许 exec，
+#    只有 apk 的 lib 目录能执行，所以 proot 必须以 libproot.so 的形式随包安装。
+#    libtalloc.so.2 不符合 lib*.so 命名，改叫 libtalloc2.so，运行时再复制回原名。
+# ---------------------------------------------------------------
+JNI="$ROOT/app/src/main/jniLibs"
+for d in "$ASSETS"/*; do
+  [ -d "$d" ] || continue
+  abi="$(basename "$d")"
+  case "$abi" in
+    arm64) abi="arm64-v8a" ;;
+    arm)   abi="armeabi-v7a" ;;
+    *) continue ;;
+  esac
+  mkdir -p "$JNI/$abi"
+  [ -f "$d/proot" ] && cp "$d/proot" "$JNI/$abi/libproot.so"
+  [ -f "$d/libtalloc.so.2" ] && cp "$d/libtalloc.so.2" "$JNI/$abi/libtalloc2.so"
+  for lib in libandroid-shmem.so libandroid-support.so libtermux-exec.so; do
+    [ -f "$d/$lib" ] && cp "$d/$lib" "$JNI/$abi/$lib"
+  done
+  chmod 755 "$JNI/$abi/libproot.so" 2>/dev/null || true
+  echo "==> jniLibs/$abi: $(ls "$JNI/$abi" | tr '\n' ' ')"
+done
+
+# ---------------------------------------------------------------
+# 3) 鲸鱼娘立绘与图标（仓库不存大图，现场取）
+# ---------------------------------------------------------------
+IMGDIR="$ROOT/app/src/main/res/drawable-nodpi"
+mkdir -p "$IMGDIR"
+[ -f "$IMGDIR/pet_whale.png" ] || curl -fsSL -o "$IMGDIR/pet_whale.png" \
+  "https://aka.doubaocdn.com/s/23jUcQA4vX" || echo "!! 桌宠立绘下载失败，桌宠会回退到内置矢量绘制"
+[ -f "$IMGDIR/ic_launcher_whale.png" ] || curl -fsSL -o "$IMGDIR/ic_launcher_whale.png" \
+  "https://aka.doubaocdn.com/s/CQwBX1YxtT" || echo "!! 图标下载失败，图标会回退到矢量 >_"
+
+echo "==> 完成。assets/rt 与 jniLibs 下的二进制不要提交进仓库（已在 .gitignore 里排除）。"
