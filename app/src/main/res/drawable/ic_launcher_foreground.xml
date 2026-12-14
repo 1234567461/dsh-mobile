@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 启动图标前景：终端提示符 “>_”，纯矢量，任意分辨率都清晰 -->
+<!--
+  启动图标前景：终端提示符 “>_”
+  刻意只用纯实色描边，不依赖 aapt:attr 嵌套渐变 —— 后者在部分启动器/旧 ROM 上
+  解析失败会画成空白，也就是用户看到的「图标没了」。
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
@@ -11,38 +14,21 @@
     <path
         android:pathData="M20,54 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0"
         android:strokeWidth="0.8"
-        android:strokeAlpha="0.07"
+        android:strokeAlpha="0.09"
         android:strokeColor="#7DD3FC" />
 
-    <!-- “>” 主干：薄荷青 → 青蓝渐变 -->
+    <!-- “>” 主干 -->
     <path
         android:pathData="M41,37 L63,54 L41,71"
         android:strokeWidth="8.5"
+        android:strokeColor="#5FE8CF"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="41" android:startY="37"
-                android:endX="66" android:endY="71"
-                android:startColor="#7DF0D6"
-                android:centerColor="#4ED9D4"
-                android:endColor="#3FA4F0" />
-        </aapt:attr>
-    </path>
+        android:strokeLineJoin="round" />
 
     <!-- 光标横条 -->
     <path
         android:pathData="M70,71 L79,71"
         android:strokeWidth="8.5"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="70" android:startY="71"
-                android:endX="80" android:endY="71"
-                android:startColor="#3FA4F0"
-                android:endColor="#8EE9FF" />
-        </aapt:attr>
-    </path>
+        android:strokeColor="#8EE9FF"
+        android:strokeLineCap="round" />
 </vector>

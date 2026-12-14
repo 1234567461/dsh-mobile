@@ -30,9 +30,15 @@ class ToolsFragment : Fragment() {
         val list = { cls: Class<*> -> { startActivity(Intent(ctx, cls)) } }
 
         val runtime = listOf(
-            Entry(R.drawable.ic_terminal, "终端", "宿主机 shell / Ubuntu proot 双通道", 0xFF4EE3C1.toInt(), list(TerminalActivity::class.java)),
+            Entry(R.drawable.ic_play, "初始化向导", "一步步选发行版、镜像、组件与挂载", 0xFF4EE3C1.toInt()) {
+                startActivity(Intent(ctx, SetupWizardActivity::class.java))
+            },
+            Entry(R.drawable.ic_file, "挂载管理", "决定 Linux 里能看到手机哪些目录", 0xFF62C7FF.toInt()) {
+                startActivity(Intent(ctx, SetupWizardActivity::class.java).putExtra(SetupWizardActivity.EXTRA_START_STEP, 3))
+            },
+            Entry(R.drawable.ic_terminal, "终端", "宿主机 shell / Linux proot 双通道", 0xFF4EE3C1.toInt(), list(TerminalActivity::class.java)),
             Entry(R.drawable.ic_file, "文件", "工作区、共享区与 rootfs 浏览", 0xFF8B6CFF.toInt(), list(FilesActivity::class.java)),
-            Entry(R.drawable.ic_plugin, "插件市场", "9 个精选插件 · 一键复制安装", 0xFFFFC46B.toInt()) {
+            Entry(R.drawable.ic_plugin, "插件市场", "9 个精选插件 · 可装到本机", 0xFFFFC46B.toInt()) {
                 startActivity(Intent(ctx, SimpleListActivity::class.java).putExtra(SimpleListActivity.EXTRA_MODE, SimpleListActivity.MODE_PLUGINS))
             },
             Entry(R.drawable.ic_health, "健康自检", "架构 / 运行时 / 权限一次看清", 0xFF62C7FF.toInt()) {

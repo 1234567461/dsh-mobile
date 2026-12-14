@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 7.x 及以下：没有自适应图标，用圆角图层模拟 -->
+<!-- Android 7.x 及以下：没有自适应图标，用圆角底色 + 内缩前景合成 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
-            <gradient android:angle="315" android:startColor="#1B3A55" android:endColor="#05070E" />
+            <corners android:radius="26dp" />
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="#1B3A55"
+                android:centerColor="#0C1728"
+                android:endColor="#05070E" />
         </shape>
     </item>
-    <item android:drawable="@drawable/ic_launcher_foreground" />
+    <item>
+        <!-- 内缩 14dp，避免 108dp 的前景铺满后贴边被裁 -->
+        <inset
+            android:inset="14dp"
+            android:drawable="@drawable/ic_launcher_foreground" />
+    </item>
 </layer-list>
