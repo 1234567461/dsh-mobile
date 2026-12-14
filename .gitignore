@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+
+# 签名与口令，绝不入库
+keystore.properties
+*.jks
+*.keystore
+
+# proot 等第三方二进制：用 tools/fetch-proot.sh 获取
+app/src/main/assets/rt/arm/
+app/src/main/assets/rt/arm64/
