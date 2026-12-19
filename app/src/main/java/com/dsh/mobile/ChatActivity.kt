@@ -84,7 +84,15 @@ class ChatActivity : AppCompatActivity() {
         val idx = list.size - 1
         val my = ++reqToken
         Thread {
-            val reply = ReplyEngine.answer(text)
+            // 本地模式跑 dsh headless 时，把「正在调用工具 xxx」实时显示在占位气泡里
+            val reply = ReplyEngine.answer(text, session.id) { stage ->
+                runOnUiThread {
+                    if (my != reqToken || isFinishing || isDestroyed) return@runOnUiThread
+                    list[idx].text = stage
+                    adapter.notifyItemChanged(idx)
+                    scrollToEnd()
+                }
+            }
             runOnUiThread {
                 if (my != reqToken || isFinishing || isDestroyed) return@runOnUiThread
                 list[idx].text = reply
@@ -174,7 +182,8 @@ class ChatAdapter(private val data: List<ChatMsg>) : RecyclerView.Adapter<ChatAd
     override fun onBindViewHolder(holder: VH, position: Int) {
         val m = data[position]
         val ctx = holder.itemView.context
-        holder.bubble.text = if (m.pending) "正在处理…" else m.text
+        // 占位气泡在请求进行中会被进度文案（正在调用工具 xxx）实时替换，不能再固定写死「正在处理…」
+        holder.bubble.text = m.text
         val lp = holder.bubble.layoutParams as ViewGroup.MarginLayoutParams
         if (m.fromUser) {
             holder.role.text = "你 · " + SessionStore.timeText(m.time)
