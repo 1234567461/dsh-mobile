@@ -45,6 +45,8 @@ class ToolboxActivity : AppCompatActivity() {
         showCalc()
     }
 
+    private fun padding(v: View): View = v
+
     private fun wrap(scrollChild: View): View {
         val sv = ScrollView(this).apply { isFillViewport = true }
         sv.addView(scrollChild)
@@ -310,8 +312,7 @@ object Calc {
     }
 
     fun fmt(v: Double): String =
-        if (v == v.toLong().toDouble()) v.toLong().toString()
-        else String.format(Locale.getDefault(), "%.4f", v).trimEnd('0').trimEnd('.')
+        if (v == v.toLong().toDouble()) v.toLong().toString() else String.format(Locale.getDefault(), "%.4f", v).trimEnd('0').trimEnd('.')
 
     private class Parser(val s: String) {
         var pos = 0
