@@ -51,7 +51,7 @@ class DshA11yService : AccessibilityService() {
             walk(root, sb, 0)
             val text = sb.toString()
             if (BLOCK_HINTS.any { text.contains(it) }) {
-                return "⚠ 当前页面疑似敏感界面（支付/密码/验证码），已拒绕读取与操作。\n\n" +
+                return "⚠ 当前页面疑似敏感界面（支付/密码/验证码），已拒绍读取与操作。\n\n" +
                     "如需继续，请用户自己完成这一步。"
             }
             return text.ifBlank { "界面上没有可读文本" }

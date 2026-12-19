@@ -30,7 +30,43 @@ class ThemeActivity : AppCompatActivity() {
         findViewById<ImageView>(R.id.btn_back).setOnClickListener { finish() }
 
         val row = findViewById<LinearLayout>(R.id.accent_row)
-        fillRow(row)
+        accents.forEachIndexed { i, (name, color) ->
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                    setStroke(
+                        if (Prefs.themeAccent == i) (3 * resources.displayMetrics.density).toInt() else 0,
+                        0xFFFFFFFF.toInt()
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    (36 * resources.displayMetrics.density).toInt(),
+                    (36 * resources.displayMetrics.density).toInt()
+                ).apply { marginEnd = (12 * resources.displayMetrics.density).toInt() }
+                setOnClickListener {
+                    Prefs.themeAccent = i
+                    recreateRow(row)
+                }
+            }
+            row.addView(dot)
+        }
+
+        val label = TextView(this).apply {
+            text = accents.getOrNull(Prefs.themeAccent)?.first ?: ""
+            textSize = 12f
+            setTextColor(0xFF8A92A6.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(label)
+
+        val label2 = TextView(this).apply {
+            text = accents.getOrNull(Prefs.themeAccent)?.first ?: ""
+            textSize = 12f
+            setTextColor(0xFF8A92A6.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(label2)
 
         val toggle = findViewById<MaterialButtonToggleGroup>(R.id.toggle_quality)
         toggle.check(
@@ -78,7 +114,7 @@ class ThemeActivity : AppCompatActivity() {
         applyQuality()
     }
 
-    private fun fillRow(row: LinearLayout) {
+    private fun recreateRow(row: LinearLayout) {
         row.removeAllViews()
         accents.forEachIndexed { i, (name, color) ->
             val dot = View(this).apply {
@@ -96,7 +132,7 @@ class ThemeActivity : AppCompatActivity() {
                 ).apply { marginEnd = (12 * resources.displayMetrics.density).toInt() }
                 setOnClickListener {
                     Prefs.themeAccent = i
-                    fillRow(row)
+                    recreateRow(row)
                 }
             }
             row.addView(dot)
@@ -119,7 +155,8 @@ class ThemeActivity : AppCompatActivity() {
     }
 
     private fun applyGlass() {
-        walk(window.decorView)
+        val root = window.decorView
+        walk(root)
     }
 
     private fun walk(v: View) {
