@@ -167,7 +167,7 @@ class SimpleListActivity : AppCompatActivity() {
                             } + " · " + timeText(a.createdAt),
                             when (a.state) {
                                 "allowed" -> "已允许"
-                                "denied" -> "已拒绕"
+                                "denied" -> "已拒绝"
                                 else -> "待确认"
                             },
                             when (a.state) {
@@ -186,7 +186,7 @@ class SimpleListActivity : AppCompatActivity() {
                                         PetBus.setState(PetStateLite.WORK)
                                         refresh()
                                     }
-                                    .setNegativeButton("拒绕") { _, _ ->
+                                    .setNegativeButton("拒绝") { _, _ ->
                                         a.state = "denied"
                                         Store.saveApprovals(Store.approvals().map { if (it.id == a.id) a else it })
                                         PetBus.setState(PetStateLite.IDLE)
@@ -285,18 +285,14 @@ class SimpleListActivity : AppCompatActivity() {
                                 else -> 0xFFFFC46B.toInt()
                             },
                             onClick = {
-                                AlertDialog.Builder(this)
+                                androidx.appcompat.app.AlertDialog.Builder(this)
                                     .setTitle(p.name)
-                                    .setMessage(p.desc + "\n\n安装命令（在「终端」里执行）：\n" + p.cmd)
-                                    .setPositiveButton("复制命令") { _, _ ->
+                                    .setMessage(p.desc + "\n\n命令：\n" + p.cmd)
+                                    .setPositiveButton("安装到本机") { _, _ -> installPlugin(p) }
+                                    .setNeutralButton("复制命令") { _, _ ->
                                         val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                         cm.setPrimaryClip(android.content.ClipData.newPlainText("cmd", p.cmd))
-                                        Toast.makeText(this, "已复制，去终端粘贴执行", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .setNeutralButton("打开终端") { _, _ ->
-                                        startActivity(Intent(this, TerminalActivity::class.java).apply {
-                                            putExtra("prefill", p.cmd)
-                                        })
+                                        Toast.makeText(this, "已复制，可贴到远程主机执行", Toast.LENGTH_SHORT).show()
                                     }
                                     .setNegativeButton("关闭", null)
                                     .show()
@@ -373,6 +369,88 @@ class SimpleListActivity : AppCompatActivity() {
     }
 
     private fun timeText(t: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(t))
+
+    /** 真装插件：在 proot 里跑 dsh CLI，输出实时刷到弹窗，随时能停 */
+    private fun installPlugin(p: Registry.PluginEntry) {
+        if (LocalRuntime.abiTag() == null) {
+            Toast.makeText(this, LocalRuntime.archHint(), Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!Prefs.bootstrapDone) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("本机还没有 dsh")
+                .setMessage("插件要装在 Linux 环境里的 dsh 上。先去初始化向导把环境装好，回来再点安装。")
+                .setPositiveButton("去初始化") { _, _ ->
+                    startActivity(Intent(this, SetupWizardActivity::class.java))
+                }
+                .setNegativeButton("取消", null)
+                .show()
+            return
+        }
+
+        val buffer = StringBuilder()
+        val tv = TextView(this).apply {
+            textSize = 10f
+            setTextColor(0xFF9AA4B8.toInt())
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(36, 24, 36, 12)
+            setTextIsSelectable(true)
+        }
+        val sv = android.widget.ScrollView(this).apply { addView(tv) }
+        val ui = android.os.Handler(android.os.Looper.getMainLooper())
+        var stopped = false
+
+        fun log(line: String) {
+            buffer.append(line).append("\n")
+            if (buffer.length > 10000) buffer.delete(0, buffer.length - 10000)
+            ui.post {
+                tv.text = buffer.toString()
+                sv.post { sv.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+
+        LocalRuntime.resetCancel()
+        RuntimeService.start(this)
+        log("→ " + p.cmd)
+
+        val dlg = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("安装 " + p.name)
+            .setView(sv)
+            .setPositiveButton("后台运行", null)
+            .setNeutralButton("停止", null)
+            .setCancelable(false)
+            .create()
+
+        dlg.setOnShowListener {
+            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (stopped) return@setOnClickListener
+                stopped = true
+                LocalRuntime.cancel()
+                RuntimeService.stop(this)
+                log("… 已请求停止")
+            }
+        }
+        dlg.show()
+
+        Thread {
+            val ok = LocalRuntime.installPlugin(p.cmd, ::log)
+            val cancelled = LocalRuntime.cancelled
+            ui.post {
+                RuntimeService.finish(this, if (ok) p.name + " 已安装" else "安装未完成")
+                log(if (ok) "√ 安装完成" else if (cancelled) "× 已停止" else "× 安装失败，看上面输出")
+                dlg.setTitle(
+                    (if (ok) "√ 完成 · " else "× 未完成 · ") + p.name
+                )
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.text = "关闭"
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.text = "去终端验证"
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                    startActivity(Intent(this, TerminalActivity::class.java).apply {
+                        putExtra("prefill", "dsh plugin list")
+                    })
+                }
+            }
+        }.start()
+    }
 
     // ---------- 编辑弹窗 ----------
     private fun formDialog(title: String, fields: List<Pair<String, String>>, onSave: (List<String>) -> Unit) {
