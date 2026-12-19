@@ -1,6 +1,8 @@
 package com.dsh.mobile.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -12,6 +14,8 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
+import com.dsh.mobile.Prefs
+import com.dsh.mobile.R
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -43,6 +47,15 @@ class PetView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
 
+    /** 鲸鱼娘立绘（drawable-nodpi/pet_whale.png）；加载失败就回退到纯矢量绘制 */
+    private val art: Bitmap? by lazy {
+        runCatching {
+            BitmapFactory.decodeResource(resources, R.drawable.pet_whale, BitmapFactory.Options().apply {
+                inScaled = false
+            })
+        }.getOrNull()
+    }
+
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hairPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -70,7 +83,9 @@ class PetView @JvmOverloads constructor(
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             invalidate()
-            Choreographer.getInstance().postFrameCallback(this)
+            // 不追满帧：低配 20fps、普通 30fps。桌宠是常驻的，60fps 纯属烧电拖机
+            val delay = if (Prefs.lowPower) 50L else 33L
+            Choreographer.getInstance().postFrameCallbackDelayed(this, delay)
         }
     }
 
@@ -88,6 +103,9 @@ class PetView @JvmOverloads constructor(
 
     fun start() {
         if (running) return
+        // 不可见时不注册帧回调：页面被 hide 掉以后还每帧 invalidate，
+        // 五个页面叠起来就会把主线程拖住，手感就是「卡死」。
+        if (!isShown || windowVisibility != VISIBLE) return
         running = true
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
@@ -102,6 +120,11 @@ class PetView @JvmOverloads constructor(
         if (visibility == VISIBLE) start() else stop()
     }
 
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) start() else stop()
+    }
+
     /** 让外部（例如悬浮窗）在锁屏/后台时暂停动画 */
     fun setAnimating(on: Boolean) {
         if (on) start() else stop()
@@ -113,6 +136,23 @@ class PetView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+
+        // 有立绘就画立绘：呼吸缩放 + 上下轻浮，看着像真的在喘气
+        art?.let { a ->
+            val tx = t()
+            val bob = sin(tx * if (state == PetState.SLEEP) 0.9f else 1.8f) * h * 0.012f
+            val breath = 1f + 0.015f * sin(tx * 2.2f)
+            val side = minOf(w / a.width, h / a.height) * breath
+            val dw = a.width * side
+            val dh = a.height * side
+            val dx = (w - dw) / 2f
+            val dy = (h - dh) / 2f + bob
+            canvas.save()
+            if (state == PetState.ERROR) canvas.rotate(4f, w / 2f, h / 2f)
+            canvas.drawBitmap(a, null, RectF(dx, dy, dx + dw, dy + dh), bodyPaint)
+            canvas.restore()
+            return
+        }
 
         val box = minOf(w, h)
         val s = box / 220f
@@ -296,7 +336,7 @@ class PetView @JvmOverloads constructor(
         }
         whitePaint.alpha = 255
 
-        // 思考时的腮红与红晕
+        // 思考时眼睛上移 + 眉毛
         if (state == PetState.THINK) {
             inkPaint.alpha = 90
             canvas.drawCircle(84f, 106f, 7.5f, blushPaint)
