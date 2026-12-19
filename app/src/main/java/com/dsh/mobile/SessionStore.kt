@@ -58,16 +58,16 @@ object SessionStore {
             )
         )
         messages["s1"] = mutableListOf(
-            ChatMsg(false, "帮我把 ~/work 里的构建日志整理一下，把报错挑出来。"),
-            ChatMsg(true, "已扫描 42 个日志文件，发现 3 处 warning、1 处真实报错：\n\n1. gradle 7.4 与 AGP 版本不匹配\n2. SDK 路径未写入 local.properties\n3. 缺少签名配置（会退回 debug 签名）\n\n正在整理成表格，稍等。")
+            ChatMsg(true, "帮我把 ~/work 里的构建日志整理一下，把报错挑出来。"),
+            ChatMsg(false, "已扫描 42 个日志文件，发现 3 处 warning、1 处真实报错：\n\n1. gradle 7.4 与 AGP 版本不匹配\n2. SDK 路径未写入 local.properties\n3. 缺少签名配置（会退回 debug 签名）\n\n正在整理成表格，稍等。")
         )
         messages["s2"] = mutableListOf(
-            ChatMsg(false, "README 翻译成英文，保持 Markdown 结构。"),
-            ChatMsg(true, "Term done。已输出 README.en.md，代码块、链接与图片路径全部保持原样，标题层级未变动。")
+            ChatMsg(true, "README 翻译成英文，保持 Markdown 结构。"),
+            ChatMsg(false, "Term done。已输出 README.en.md，代码块、链接与图片路径全部保持原样，标题层级未变动。")
         )
         messages["s3"] = mutableListOf(
-            ChatMsg(false, "这个 APK 32 位机器能装吗？"),
-            ChatMsg(true, "能。安装包内没有任何 .so，不含 native 代码，所以 ABI 限制不生效；armeabi-v7a、arm64-v8a、x86 都能安装。")
+            ChatMsg(true, "这个 APK 32 位机器能装吗？"),
+            ChatMsg(false, "能。安装包内没有任何 .so，不含 native 代码，所以 ABI 限制不生效；armeabi-v7a、arm64-v8a、x86 都能安装。")
         )
     }
 
@@ -88,6 +88,21 @@ object SessionStore {
             it.preview = preview
             it.state = state
             it.meta = "本地 · 刚刚 · " + (messages[id]?.size ?: 0) * 2 + ".0k"
+        }
+    }
+
+    /** 删除整个会话（连同消息） */
+    fun remove(id: String) {
+        sessions.removeAll { it.id == id }
+        messages.remove(id)
+    }
+
+    /** 只清空消息，保留会话本身 */
+    fun clear(id: String) {
+        messages[id]?.clear()
+        sessions.firstOrNull { it.id == id }?.let {
+            it.preview = "已清空"
+            it.state = "idle"
         }
     }
 

@@ -22,11 +22,21 @@ class SessionsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         rv = view.findViewById(R.id.rv_sessions)
         rv.layoutManager = LinearLayoutManager(requireContext())
-        adapter = SessionAdapter(SessionStore.sessions) { s ->
+        adapter = SessionAdapter(SessionStore.sessions, { s ->
             startActivity(Intent(requireContext(), ChatActivity::class.java).apply {
                 putExtra("session_id", s.id)
             })
-        }
+        }, { s ->
+            androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("删除会话")
+                .setMessage("「" + s.title + "」和里面的消息都会被删掉，无法恢复。")
+                .setPositiveButton("删除") { _, _ ->
+                    SessionStore.remove(s.id)
+                    adapter.notifyDataSetChanged()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        })
         rv.adapter = adapter
 
         view.findViewById<View>(R.id.btn_new).setOnClickListener {
@@ -43,11 +53,17 @@ class SessionsFragment : Fragment() {
         super.onResume()
         if (::adapter.isInitialized) adapter.notifyDataSetChanged()
     }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && ::adapter.isInitialized) adapter.notifyDataSetChanged()
+    }
 }
 
 class SessionAdapter(
     private val data: List<Session>,
-    private val onClick: (Session) -> Unit
+    private val onClick: (Session) -> Unit,
+    private val onLongClick: (Session) -> Unit = {}
 ) : RecyclerView.Adapter<SessionAdapter.VH>() {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -85,5 +101,6 @@ class SessionAdapter(
             }
         }
         holder.itemView.setOnClickListener { onClick(s) }
+        holder.itemView.setOnLongClickListener { onLongClick(s); true }
     }
 }
