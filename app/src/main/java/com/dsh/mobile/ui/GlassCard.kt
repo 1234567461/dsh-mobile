@@ -10,7 +10,9 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import com.dsh.mobile.Prefs
+import com.dsh.mobile.R
 
 /**
  * 卡片容器：默认是“玻璃质感”的深色卡面；
@@ -38,6 +40,7 @@ class GlassCard @JvmOverloads constructor(
     private val rect = RectF()
     private var phase = 0f
     private var animator: ValueAnimator? = null
+    private var lastInvalidate = 0L
 
     private var glass: Boolean = Prefs.glassEnabled
 
@@ -58,6 +61,12 @@ class GlassCard @JvmOverloads constructor(
     }
 
     private fun syncAnimation() {
+        // 低配机（核心 ≤ 4）直接不跑流动高光：每张卡每帧 invalidate 会把主线程吃干净
+        if (Prefs.lowPower) {
+            animator?.pause()
+            phase = 0f
+            return
+        }
         if (glass) {
             if (animator == null) {
                 animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -66,7 +75,12 @@ class GlassCard @JvmOverloads constructor(
                     interpolator = LinearInterpolator()
                     addUpdateListener {
                         phase = it.animatedValue as Float
-                        invalidate()
+                        // 高光不需要 60fps，50ms 一次足够，省下来的预算给真正要滑动的列表
+                        val now = System.currentTimeMillis()
+                        if (now - lastInvalidate >= 50) {
+                            lastInvalidate = now
+                            invalidate()
+                        }
                     }
                     start()
                 }

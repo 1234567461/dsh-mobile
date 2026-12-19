@@ -7,6 +7,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 
@@ -53,9 +54,15 @@ class TerminalActivity : AppCompatActivity() {
             } else false
         }
 
-        intent.getStringExtra("prefill")?.let { input.setText(it) }
+        intent.getStringExtra("prefill")?.let {
+            input.setText(it)
+            if (Prefs.rootfsReady) {
+                ubuntuMode = true
+                updateShellLabel()
+            }
+        }
         print("DSH Terminal · " + android.os.Build.MODEL + " · ABI " + android.os.Build.SUPPORTED_ABIS.joinToString())
-        print("提示：先 \`pwd\` 或 \`ls\` 试试；要进 Ubuntu 点右上角切换。")
+        print("提示：先 `pwd` 或 `ls` 试试；要进 Ubuntu 点右上角切换。")
     }
 
     private fun updateShellLabel() {
@@ -78,8 +85,8 @@ class TerminalActivity : AppCompatActivity() {
                 return
             }
             Thread {
-                LocalRuntime.exec(cmd, onLog = { line -> ui { print(line) } })
-                ui { busy = false; print("") }
+                val code = LocalRuntime.exec(cmd, onLog = { line -> ui { print(line) } })
+                ui { busy = false; print("[exit " + code + "]\n") }
             }.start()
         } else {
             Thread {
