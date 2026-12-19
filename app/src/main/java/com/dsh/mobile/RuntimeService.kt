@@ -84,7 +84,7 @@ class RuntimeService : Service() {
             .setContentIntent(open)
             .addAction(0, "停止", stop)
         if (pct >= 0) {
-            b.setProgress(100, pct.coerceIn(0, 100), false)
+            b.setProgress(100, pct.coerceIn(0, 100), pct < 0)
             b.setSubText(pct.toString() + "%")
         }
         return b.build()
