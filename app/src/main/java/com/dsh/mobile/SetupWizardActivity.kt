@@ -20,8 +20,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.materialswitch.MaterialSwitch
 
 /**
  * 初始化向导：一步一步选，选完才动手。
@@ -43,8 +43,8 @@ class SetupWizardActivity : AppCompatActivity() {
     private lateinit var btnNext: MaterialButton
 
     private var distroId = "ubuntu2404"
-    private var mirrorId = "tuna"
-    private var nodeMajor = "20"
+    private var mirrorId = "huawei"
+    private var nodeMajor = if (LocalRuntime.abiTag() == "arm64") "24" else "22"
     private var installDsh = true
 
     private var running = false
@@ -68,7 +68,7 @@ class SetupWizardActivity : AppCompatActivity() {
         btnNext = findViewById(R.id.btn_next)
 
         distroId = Prefs.distroId
-        nodeMajor = Prefs.nodeMajor
+        nodeMajor = Prefs.nodeMajor.let { if (it == "22" || it == "24") it else nodeMajor }
         step = intent.getIntExtra(EXTRA_START_STEP, 0).coerceIn(0, total - 1)
         if (Prefs.mountIds.isBlank()) {
             Prefs.mountIds = Mounts.defaultIds(this).joinToString(",")
@@ -288,7 +288,7 @@ class SetupWizardActivity : AppCompatActivity() {
 
     private fun stepComponents() {
         sectionLabel("Node.js 版本")
-        listOf("20" to "Node 20 LTS · 兼容性最好，推荐", "22" to "Node 22 · 版本更新，部分插件可能未适配")
+        listOf("22" to "Node 22 · 32 位设备用，配 dsh 0.2.1", "24" to "Node 24 · 64 位设备用，配最新 dsh")
             .forEach { (v, sub) ->
                 content.addView(optionCard("Node $v", sub, "", v == nodeMajor) {
                     nodeMajor = v
@@ -315,7 +315,7 @@ class SetupWizardActivity : AppCompatActivity() {
             setTextColor(0xFFF3F5FA.toInt())
         })
         col.addView(TextView(this).apply {
-            text = "npm install -g dsh，装完可直接在终端里跑"
+            text = "npm install -g @deepseek-ai/dsh，装完可直接在终端里跑"
             textSize = 11f
             setTextColor(0xFF8A92A6.toInt())
             setPadding(0, dp(3), 0, 0)
@@ -562,7 +562,9 @@ class SetupWizardActivity : AppCompatActivity() {
                     stage = "安装组件"
                     LocalRuntime.ensureMountDirs()
                     postProg(0, "进入 proot，安装基础工具与 Node")
-                    ok = LocalRuntime.bootstrap(plan, ::postLog)
+                    ok = LocalRuntime.bootstrap(plan, ::postLog) { pct, text ->
+                        postProg(pct, text)
+                    }
                 }
             } catch (e: Throwable) {
                 postLog("× " + stage + " 出错：" + (e.message ?: e.javaClass.simpleName))
@@ -587,7 +589,6 @@ class SetupWizardActivity : AppCompatActivity() {
     }
 
     private fun onSuccess(plan: LocalRuntime.Plan) {
-        finished = true
         content.removeAllViews()
         tvTitle.text = "安装完成"
         tvSub.text = plan.distro.label + " 已可用"
@@ -649,16 +650,28 @@ class SetupWizardActivity : AppCompatActivity() {
             .show()
     }
 
+    // 日志节流：npm/proot 一秒能吐几十行，逐行 setText 会把弱机 UI 线程堵死
+    private val logPending = StringBuilder()
+    private var logFlushScheduled = false
+
     private fun postLog(line: String) {
-        ui.post {
-            val v = logView ?: return@post
-            logBuf.append(line).append("\n")
-            if (logBuf.length > 12000) logBuf.delete(0, logBuf.length - 12000)
-            v.text = logBuf.toString()
-            (v.parent as? ScrollView)?.post {
-                (v.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
+        synchronized(logPending) { logPending.append(line).append("\n") }
+        if (logFlushScheduled) return
+        logFlushScheduled = true
+        ui.postDelayed({
+            logFlushScheduled = false
+            val add = synchronized(logPending) {
+                val t = logPending.toString()
+                logPending.setLength(0)
+                t
             }
-        }
+            if (add.isEmpty()) return@postDelayed
+            logBuf.append(add)
+            if (logBuf.length > 12000) logBuf.delete(0, logBuf.length - 12000)
+            val v = logView ?: return@postDelayed
+            v.text = logBuf.toString()
+            (v.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
+        }, 250)
     }
 
     private fun postProg(pct: Int, text: String) {
