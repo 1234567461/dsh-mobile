@@ -28,6 +28,7 @@
             android:layout_height="wrap_content"
             android:text="引擎、运行时与自研增强" />
 
+        <!-- 本地运行时 -->
         <com.dsh.mobile.ui.GlassCard
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -95,6 +96,7 @@
             </LinearLayout>
         </com.dsh.mobile.ui.GlassCard>
 
+        <!-- 直连模型 -->
         <com.dsh.mobile.ui.GlassCard
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -158,6 +160,7 @@
             </LinearLayout>
         </com.dsh.mobile.ui.GlassCard>
 
+        <!-- 远程主机 -->
         <com.dsh.mobile.ui.GlassCard
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -259,14 +262,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="DSH Mobile 1.0.1 · 单 APK 通用架构（32/64 位均可安装）· 不含任何 .so 依赖系统 ABI" />
+                    android:text="DSH Mobile 1.0.0 · 单 APK 通用架构（32/64 位均可安装）· 不含任何 .so 依赖系统 ABI" />
 
                 <TextView
                     style="@style/Text.Sub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="开源协议：MIT。仓库结构与构建方式见 README。" />
+                    android:text="开源协议：MIT。仓库结构见随包 README。" />
             </LinearLayout>
         </com.dsh.mobile.ui.GlassCard>
     </LinearLayout>
