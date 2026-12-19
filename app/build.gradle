@@ -11,8 +11,8 @@ android {
         applicationId "com.dsh.mobile"
         minSdk 24
         targetSdk 28
-        versionCode 38
-        versionName "2.4.9"
+        versionCode 39
+        versionName "2.5.0"
         // 不包含任何 .so，纯 Kotlin/Java 实现：同一安装包可在 32 位(armeabi-v7a/x86) 与 64 位(arm64-v8a/x86_64) 设备安装
         ndk { abiFilters.clear() }
         resConfigs "zh", "en"

@@ -28,6 +28,8 @@ object SessionStore {
 
     val sessions = mutableListOf<Session>()
     private val messages = HashMap<String, MutableList<ChatMsg>>()
+    /** App 会话 id -> dsh headless 会话 id：同一对话里的上一条指令能被引擎记住 */
+    private val dshSessions = HashMap<String, String>()
 
     init {
         reset()
@@ -36,6 +38,7 @@ object SessionStore {
     fun reset() {
         sessions.clear()
         messages.clear()
+        dshSessions.clear()
         sessions.add(
             Session(
                 "s1", "整理 ~/work 里的构建日志",
@@ -91,15 +94,27 @@ object SessionStore {
         }
     }
 
+    fun dshSession(id: String): String? = dshSessions[id]
+
+    fun bindDshSession(id: String, dshId: String) {
+        dshSessions[id] = dshId
+    }
+
+    fun forgetDshSession(id: String) {
+        dshSessions.remove(id)
+    }
+
     /** 删除整个会话（连同消息） */
     fun remove(id: String) {
         sessions.removeAll { it.id == id }
         messages.remove(id)
+        dshSessions.remove(id)
     }
 
     /** 只清空消息，保留会话本身 */
     fun clear(id: String) {
         messages[id]?.clear()
+        dshSessions.remove(id)
         sessions.firstOrNull { it.id == id }?.let {
             it.preview = "已清空"
             it.state = "idle"
