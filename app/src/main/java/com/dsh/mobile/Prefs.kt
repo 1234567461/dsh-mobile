@@ -27,6 +27,10 @@ object Prefs {
         set(v) = sp.edit().putInt("engine_mode", v).apply()
 
     // ---- 画质 ----
+    /** 核心数少的中低端机：动画限帧、减少重绘，否则整个界面都会被拖住 */
+    val lowPower: Boolean
+        get() = Runtime.getRuntime().availableProcessors() <= 4
+
     var quality: Int
         get() = sp.getInt("quality", QUALITY_STD)
         set(v) = sp.edit().putInt("quality", v).apply()

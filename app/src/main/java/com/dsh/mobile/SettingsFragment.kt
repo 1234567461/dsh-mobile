@@ -56,31 +56,27 @@ class SettingsFragment : Fragment() {
             appendLog("√ 配置已保存")
         }
 
+        btnPrepare.text = "打开初始化向导"
         btnPrepare.setOnClickListener {
-            btnPrepare.isEnabled = false
-            Thread {
-                val ok = LocalRuntime.installProot(::postLog) && LocalRuntime.prepareRootfs(::postLog)
-                ui {
-                    btnPrepare.isEnabled = true
-                    refreshRuntime()
-                    appendLog(if (ok) "√ 环境准备完成" else "× 环境准备失败，看上面的日志")
-                }
-            }.start()
+            startActivity(android.content.Intent(requireContext(), SetupWizardActivity::class.java))
         }
 
+        btnBootstrap.text = "重装 / 修复环境"
         btnBootstrap.setOnClickListener {
-            if (!Prefs.rootfsReady) {
-                appendLog("× 先点「准备 Ubuntu 环境」")
-                return@setOnClickListener
+            val msg = if (Prefs.rootfsReady) {
+                "当前：" + Prefs.distroLabel + "（" + LocalRuntime.rootfsSizeMb() + " MB）\n" +
+                    "重装会清空现有环境，已装的 dsh 与插件会一起没掉。"
+            } else {
+                "还没装本地环境，进向导一步步选就行。"
             }
-            btnBootstrap.isEnabled = false
-            Thread {
-                LocalRuntime.bootstrap(::postLog)
-                ui {
-                    btnBootstrap.isEnabled = true
-                    refreshRuntime()
+            androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("重装环境")
+                .setPositiveButton("进向导") { _, _ ->
+                    Prefs.wizardSkipped = false
+                    startActivity(android.content.Intent(requireContext(), SetupWizardActivity::class.java))
                 }
-            }.start()
+                .setNegativeButton("取消", null)
+                .show()
         }
 
         refreshRuntime()
@@ -100,6 +96,13 @@ class SettingsFragment : Fragment() {
     }
 
     private fun refreshRuntime() {
-        tvRuntimeState.text = LocalRuntime.statusText()
+        val mounts = runCatching { Mounts.enabled(requireContext()) }.getOrDefault(emptyList())
+        tvRuntimeState.text = buildString {
+            append(LocalRuntime.statusText())
+            if (Prefs.rootfsReady) {
+                append("\n占用 ").append(LocalRuntime.rootfsSizeMb()).append(" MB")
+            }
+            append("\n挂载 ").append(if (mounts.isEmpty()) "无" else mounts.joinToString("、") { it.label })
+        }
     }
 }
