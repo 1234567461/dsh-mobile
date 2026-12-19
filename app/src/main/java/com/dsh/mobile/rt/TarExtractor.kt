@@ -19,7 +19,12 @@ object TarExtractor {
     var lastSymlinkFailures = 0
         private set
 
-    fun extract(input: InputStream, destRoot: File, shouldCancel: () -> Boolean = { false }) {
+    fun extract(
+        input: InputStream,
+        destRoot: File,
+        shouldCancel: () -> Boolean = { false },
+        stripPrefix: String = ""
+    ) {
         destRoot.mkdirs()
         lastSymlinkFailures = 0
         val header = ByteArray(BLOCK)
@@ -75,7 +80,15 @@ object TarExtractor {
                 }
             }
 
-            val clean = name.removePrefix("./").trimEnd('/')
+            var clean = name.removePrefix("./").trimEnd('/')
+            if (stripPrefix.isNotEmpty()) {
+                // 只保留 stripPrefix 下面的条目，用来把 tarball 的外层目录去掉
+                if (!clean.startsWith(stripPrefix)) {
+                    skip(input, size)
+                    continue
+                }
+                clean = clean.removePrefix(stripPrefix).trimEnd('/')
+            }
             if (clean.isEmpty()) {
                 skip(input, size)
                 continue

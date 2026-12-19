@@ -73,7 +73,7 @@ class PetService : Service(), PetBus.Listener {
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
-        runCatching { startForeground(1001, n) }
+        startForeground(1001, n)
     }
 
     private fun addPet() {
@@ -263,13 +263,13 @@ class PetService : Service(), PetBus.Listener {
             PetStateLite.HAPPY -> PetState.HAPPY
             PetStateLite.ERROR -> PetState.ERROR
         }
-        if (::pet.isInitialized) pet.state = mapped
+        pet.state = mapped
     }
 
     override fun onDestroy() {
         super.onDestroy()
         PetBus.bind(null)
-        runCatching { if (::wm.isInitialized && ::pet.isInitialized) wm.removeView(pet.parent as View) }
+        runCatching { wm.removeView(pet.parent as View) }
         Prefs.petRunning = false
     }
 
