@@ -13,3 +13,7 @@ keystore.properties
 # proot 等第三方二进制：用 tools/fetch-proot.sh 获取
 app/src/main/assets/rt/arm/
 app/src/main/assets/rt/arm64/
+app/src/main/assets/rt/lib/
+app/src/main/assets/rt/pty/
+app/src/main/jniLibs/
+app/src/main/res/drawable-nodpi/

@@ -10,10 +10,10 @@ android {
     defaultConfig {
         applicationId "com.dsh.mobile"
         minSdk 24
-        targetSdk 33
-        versionCode 5
-        versionName "1.0.4"
-        // 32 位与 64 位共用同一个包：jniLibs 里同时放 armeabi-v7a 与 arm64-v8a
+        targetSdk 28
+        versionCode 38
+        versionName "2.4.9"
+        // 不包含任何 .so，纯 Kotlin/Java 实现：同一安装包可在 32 位(armeabi-v7a/x86) 与 64 位(arm64-v8a/x86_64) 设备安装
         ndk { abiFilters.clear() }
         resConfigs "zh", "en"
     }
@@ -89,4 +89,6 @@ dependencies {
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'com.google.android.material:material:1.9.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
+    // 纯 Java 的 xz 解压，Node 的官方分发包是 .tar.xz
+    implementation 'org.tukaani:xz:1.9'
 }

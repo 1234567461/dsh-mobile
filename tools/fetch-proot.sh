@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 拉取 proot 及其依赖（Termux 官方仓库的二进制），解包到 assets/rt/<abi>/ 与 jniLibs/<abi>/
+# 拉取 proot 及其依赖（Termux 官方仓库的二进制），解包到 assets/rt/<abi>/
 # 仓库里不放二进制：一是体积，二是这些是 GPL/LGPL 组件，让使用者自己取更干净。
 set -e
 
@@ -40,13 +40,20 @@ fetch() { # $1=arch(termux: aarch64/arm)
   cp -L "$TMP/x_$want/data/data/com.termux/files/usr/bin/proot" "$ASSETS/$dest/proot"
   cp -L "$TMP/x_$want/data/data/com.termux/files/usr/lib/libtermux-exec.so" "$ASSETS/$dest/" 2>/dev/null || true
 
+  # proot 5.1.107 起真正的入口是 libexec/proot/loader：没有它 proot 起不来（execve 失败）
+  cp -L "$TMP/x_$want/data/data/com.termux/files/usr/libexec/proot/loader" "$ASSETS/$dest/loader" 2>/dev/null || \
+    echo "!! loader 缺失：proot 将无法启动"
+  if [ "$want" = "aarch64" ]; then
+    cp -L "$TMP/x_$want/data/data/com.termux/files/usr/libexec/proot/loader32" "$ASSETS/$dest/loader32" 2>/dev/null || true
+  fi
+
   chmod 644 "$ASSETS/$dest"/* || true
-  chmod 755 "$ASSETS/$dest/proot" || true
+  chmod 755 "$ASSETS/$dest/proot" "$ASSETS/$dest/loader" 2>/dev/null || true
   ls -l "$ASSETS/$dest"
 }
 
 for a in $ARCHS; do fetch "$a"; done
-
+echo "==> 完成。注意：assets/rt 下的二进制不要提交进仓库（已在 .gitignore 里排除）。"
 # ---------------------------------------------------------------
 # 2) 把二进制同时铺到 jniLibs：Android 10 起私有目录（files/）不允许 exec，
 #    只有 apk 的 lib 目录能执行，所以 proot 必须以 libproot.so 的形式随包安装。
@@ -54,16 +61,17 @@ for a in $ARCHS; do fetch "$a"; done
 # ---------------------------------------------------------------
 JNI="$ROOT/app/src/main/jniLibs"
 for d in "$ASSETS"/*; do
-  [ -d "$d" ] || continue
   abi="$(basename "$d")"
   case "$abi" in
     arm64) abi="arm64-v8a" ;;
     arm)   abi="armeabi-v7a" ;;
-    *) continue ;;
+    lib|pty) continue ;;
   esac
   mkdir -p "$JNI/$abi"
   [ -f "$d/proot" ] && cp "$d/proot" "$JNI/$abi/libproot.so"
   [ -f "$d/libtalloc.so.2" ] && cp "$d/libtalloc.so.2" "$JNI/$abi/libtalloc2.so"
+  [ -f "$d/loader" ] && cp "$d/loader" "$JNI/$abi/libproot_loader.so"
+  [ -f "$d/loader32" ] && cp "$d/loader32" "$JNI/$abi/libproot_loader32.so"
   for lib in libandroid-shmem.so libandroid-support.so libtermux-exec.so; do
     [ -f "$d/$lib" ] && cp "$d/$lib" "$JNI/$abi/$lib"
   done
@@ -80,5 +88,28 @@ mkdir -p "$IMGDIR"
   "https://aka.doubaocdn.com/s/23jUcQA4vX" || echo "!! 桌宠立绘下载失败，桌宠会回退到内置矢量绘制"
 [ -f "$IMGDIR/ic_launcher_whale.png" ] || curl -fsSL -o "$IMGDIR/ic_launcher_whale.png" \
   "https://aka.doubaocdn.com/s/CQwBX1YxtT" || echo "!! 图标下载失败，图标会回退到矢量 >_"
+echo "==> 完成。"
 
-echo "==> 完成。assets/rt 与 jniLibs 下的二进制不要提交进仓库（已在 .gitignore 里排除）。"
+# ---------------------------------------------------------------
+# 4) Node 侧依赖：32 位 ARM 专用
+#    - libatomic.so.1：node armv7l 需要，base rootfs 里没有
+#    - node-pty 的 pty.node：官方 prebuilds 没有 linux-arm，仓库里放 base64（tools/prebuilt/）
+# ---------------------------------------------------------------
+LIBA="$ASSETS/lib/armhf"
+mkdir -p "$LIBA"
+if [ ! -f "$LIBA/libatomic.so.1" ] && [ -f "$ROOT/tools/prebuilt/libatomic.so.1.b64" ]; then
+  base64 -d "$ROOT/tools/prebuilt/libatomic.so.1.b64" > "$LIBA/libatomic.so.1"
+fi
+if [ ! -f "$LIBA/libatomic.so.1" ]; then
+  curl -fsSL -o "$TMP/libatomic.deb" \
+    "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/pool/main/g/gcc-14/libatomic1_14-20240412-0ubuntu1_armhf.deb" && \
+    dpkg-deb -x "$TMP/libatomic.deb" "$TMP/la" && \
+    cp -L "$TMP/la/usr/lib/arm-linux-gnueabihf/libatomic.so.1" "$LIBA/libatomic.so.1"
+fi
+
+PTY="$ASSETS/pty/armhf"
+mkdir -p "$PTY"
+if [ ! -f "$PTY/node-pty.node" ] && [ -f "$ROOT/tools/prebuilt/node-pty.node.b64" ]; then
+  base64 -d "$ROOT/tools/prebuilt/node-pty.node.b64" > "$PTY/node-pty.node"
+fi
+ls -l "$LIBA" "$PTY" 2>/dev/null || true
