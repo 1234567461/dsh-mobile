@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -56,7 +57,7 @@ class PetFragment : Fragment() {
     private fun buildActions(root: View) {
         val row = root.findViewById<LinearLayout>(R.id.action_row)
         val dp = resources.displayMetrics.density
-        actions.forEach { a ->
+        actions.forEachIndexed { i, a ->
             val tv = TextView(requireContext()).apply {
                 text = a.label
                 textSize = 13f
@@ -145,6 +146,14 @@ class PetFragment : Fragment() {
         if (!::status.isInitialized) return
         status.text = if (Prefs.petRunning) getString(R.string.pet_overlay_on) else getString(R.string.pet_overlay_off)
         toggle.text = if (Prefs.petRunning) getString(R.string.pet_stop) else getString(R.string.pet_start)
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (::preview.isInitialized) {
+            if (hidden) preview.setAnimating(false) else preview.setAnimating(true)
+        }
+        if (!hidden) refreshState()
     }
 
     override fun onResume() {

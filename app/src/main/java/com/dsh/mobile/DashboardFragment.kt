@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.dsh.mobile.ui.GlassCard
@@ -60,7 +61,7 @@ class DashboardFragment : Fragment() {
         modeGroup = view.findViewById(R.id.toggle_mode)
 
         view.findViewById<TextView>(R.id.tv_head_badge).text =
-            "v" + (requireContext().packageManager.getPackageInfo(requireContext().packageName, 0).versionName ?: "1.0.1")
+            "v" + (requireContext().packageManager.getPackageInfo(requireContext().packageName, 0).versionName ?: "1.0.0")
 
         bindQuick(view)
         bindMode()
@@ -188,14 +189,14 @@ class DashboardFragment : Fragment() {
         bindRow(root, R.id.row_link, "桌宠状态联动", "思考 / 执行 / 出错时自动换表情", Prefs.petLink) { Prefs.petLink = it }
         bindRow(root, R.id.row_ball, "悬浮球快捷呼叫", "任意界面唤起居中对话", Prefs.floatingBall) { Prefs.floatingBall = it }
         bindRow(root, R.id.row_receipt, "通知回执", "任务完成后推送摘要", Prefs.receipt) { Prefs.receipt = it }
-        bindRow(root, R.id.row_offline, "纯离线模式", "不发起任何外网请求", Prefs.offlineOnly) { Prefs.offlineOnly = it }
+        bindRow(root, R.id.row_offline, "纯离线模式", "不发起任何外网的请求", Prefs.offlineOnly) { Prefs.offlineOnly = it }
     }
 
     private fun bindRow(root: View, id: Int, title: String, sub: String, initial: Boolean, onChange: (Boolean) -> Unit) {
-        val row = root.findViewById<View>(id)
-        row.findViewById<TextView>(R.id.row_title).text = title
-        row.findViewById<TextView>(R.id.row_sub).text = sub
-        val sw = row.findViewById<MaterialSwitch>(R.id.row_switch)
+        val row = root.findViewById<View>(id) ?: return
+        row.findViewById<TextView>(R.id.row_title)?.text = title
+        row.findViewById<TextView>(R.id.row_sub)?.text = sub
+        val sw = row.findViewById<MaterialSwitch>(R.id.row_switch) ?: return
         sw.isChecked = initial
         sw.setOnCheckedChangeListener { _, checked -> onChange(checked) }
     }
@@ -241,7 +242,7 @@ class DashboardFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        handler.post(ticker)
+        if (!isHidden) handler.post(ticker)
         if (::switchGlass.isInitialized) {
             switchGlass.isChecked = Prefs.glassEnabled
             updateGlassHint()
@@ -251,6 +252,21 @@ class DashboardFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        handler.removeCallbacks(ticker)
+    }
+
+    /**
+     * hide() 不会触发 onPause，页面被切走后计时器要自己停，
+     * 否则五个页面叠加起来会一直抢主线程，表现为「点一下界面卡住」。
+     */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        handler.removeCallbacks(ticker)
+        if (!hidden) handler.post(ticker)
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
         handler.removeCallbacks(ticker)
     }
 }
