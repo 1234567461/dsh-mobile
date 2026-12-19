@@ -15,14 +15,18 @@ import java.net.URL
  */
 object ReplyEngine {
 
-    fun answer(prompt: String): String {
+    fun answer(
+        prompt: String,
+        chatSessionId: String? = null,
+        onProgress: ((String) -> Unit)? = null
+    ): String {
         if (Prefs.offlineOnly) {
             return "当前开启了纯离线模式，不会发起任何外网请求，这条消息只在本地留档。\n\n把「纯离线模式」关掉，或在设置里配好直连模型 / 远程主机，我再真正执行。"
         }
         return when (Prefs.engineMode) {
             Prefs.MODE_DIRECT -> direct(prompt)
             Prefs.MODE_REMOTE -> remote(prompt)
-            else -> local(prompt)
+            else -> local(prompt, chatSessionId, onProgress)
         }
     }
 
@@ -57,13 +61,99 @@ object ReplyEngine {
         }
     }
 
-    private fun local(prompt: String): String {
-        val runtime = LocalRuntime.statusText()
-        return "本地模式：这条指令已记录，等待 Ubuntu 运行时执行。\n\n" +
-            "运行时状态：" + runtime + "\n\n" +
-            "想立刻拿到回答，两条路：\n" +
-            "1. 工具 → 模型供应商，配好 Key 后切到「直连」；\n" +
-            "2. 设置 → 本地运行时，先「准备 Ubuntu 环境」，再「装 Node + DSH」，之后由 proot 里的 dsh 接手。"
+    /** dsh --profile headless --json 的事件收进这里，再拼成一条回复 */
+    private class HeadlessSink(
+        val chatId: String?,
+        val onProgress: ((String) -> Unit)?
+    ) {
+        val tools = ArrayList<String>()
+        val diag = ArrayList<String>()
+        val thinking = StringBuilder()
+        var finalText: String? = null
+        var error: String? = null
+
+        fun onEvent(line: String) {
+            runCatching {
+                val o = JSONObject(line)
+                when (o.optString("type")) {
+                    "session" -> bind(o.optString("sessionId"))
+                    "thinking" -> {
+                        val t = o.optString("text")
+                        if (t.isNotBlank()) thinking.append(t).append("\n")
+                    }
+                    "tool_call" -> {
+                        val name = o.optString("tool").ifBlank { "tool" }
+                        val input = o.opt("input")?.toString().orEmpty()
+                        val brief = input.replace(Regex("\\s+"), " ").trim()
+                        tools.add(name)
+                        onProgress?.invoke(
+                            "正在调用工具 " + name + (if (brief.isNotEmpty() && brief != "{}") "：" + brief.take(70) else "")
+                        )
+                        Unit
+                    }
+                    "final" -> {
+                        finalText = o.optString("text")
+                        bind(o.optString("sessionId"))
+                    }
+                    "error" -> error = o.optString("message")
+                    else -> Unit
+                }
+            }
+        }
+
+        private fun bind(dshId: String) {
+            if (dshId.isNotBlank() && chatId != null) SessionStore.bindDshSession(chatId, dshId)
+        }
+
+        fun onLog(line: String) {
+            // proot 拼装诊断（· 开头）不往对话里塞
+            if (line.isNotBlank() && !line.startsWith("· ")) diag.add(line.trimEnd())
+        }
+    }
+
+    private fun render(code: Int, sink: HeadlessSink): String {
+        val text = sink.finalText
+        if (code == 0 && text != null) {
+            return if (text.isBlank()) "（引擎跑完了，但没有返回文字）" else text
+        }
+        val sb = StringBuilder()
+        if (!text.isNullOrBlank()) sb.append(text).append("\n\n")
+        if (!sink.error.isNullOrBlank()) sb.append("引擎报错：").append(sink.error).append("\n")
+        if (sb.isEmpty()) sb.append("本地引擎执行失败（退出码 ").append(code).append("）。\n")
+        val tail = sink.diag.takeLast(12).joinToString("\n")
+        if (tail.isNotBlank()) sb.append("\n诊断输出：\n").append(tail)
+        return sb.toString().trim()
+    }
+
+    private fun local(prompt: String, chatId: String?, onProgress: ((String) -> Unit)?): String {
+        if (!Prefs.rootfsReady || !Prefs.bootstrapDone || !LocalRuntime.dshInstalled) {
+            val runtime = LocalRuntime.statusText()
+            return "本地引擎还没装好，这条指令没有执行。\n\n运行时状态：" + runtime + "\n\n" +
+                "去「设置 → 本地运行时」，先「准备 Ubuntu 环境」，再「装 Node + DSH」。\n" +
+                "急着用可以先切到「直连」：工具 → 模型供应商，填好 Key 就能聊。"
+        }
+        val key = Prefs.apiKey.trim()
+        val base = Prefs.baseUrl.trim()
+        val isLocalEndpoint = base.contains("127.0.0.1") || base.contains("localhost")
+        if (key.isEmpty() && !isLocalEndpoint) {
+            return "还没填 API Key，dsh 虽然装着，但没有可用模型，所以没有执行。\n\n" +
+                "到「设置 → 直连模型 → API Key」填好后再发一次。"
+        }
+
+        onProgress?.invoke("正在启动本地引擎…")
+        val sid = chatId?.let { SessionStore.dshSession(it) }
+        var sink = HeadlessSink(chatId, onProgress)
+        var code = LocalRuntime.runHeadless(prompt, sid, sink::onEvent, sink::onLog)
+
+        // 引擎里找不到旧会话（清过 rootfs / 重装过 / 会话被清）→ 丢掉映射，重开一段
+        if (sid != null && sink.finalText == null && chatId != null) {
+            if (code != 0 || sink.error != null) {
+                SessionStore.forgetDshSession(chatId)
+                sink = HeadlessSink(chatId, onProgress)
+                code = LocalRuntime.runHeadless(prompt, null, sink::onEvent, sink::onLog)
+            }
+        }
+        return render(code, sink)
     }
 }
 
