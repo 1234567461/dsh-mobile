@@ -18,6 +18,9 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var adapter: ChatAdapter
     private lateinit var input: EditText
     private lateinit var session: Session
+    /** 每次发问 +1；跳过时再 +1，旧线程回来就认不出来，直接被丢掉 */
+    private var reqToken = 0
+    private var pendingText = "正在处理…"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +49,7 @@ class ChatActivity : AppCompatActivity() {
         rv.adapter = adapter
 
         findViewById<View>(R.id.btn_send).setOnClickListener { send() }
+        findViewById<View>(R.id.btn_more).setOnClickListener { showMenu() }
 
         intent.getStringExtra("seed")?.let { input.setText(it) }
         scrollToEnd()
@@ -78,9 +82,11 @@ class ChatActivity : AppCompatActivity() {
         scrollToEnd()
 
         val idx = list.size - 1
+        val my = ++reqToken
         Thread {
             val reply = ReplyEngine.answer(text)
             runOnUiThread {
+                if (my != reqToken || isFinishing || isDestroyed) return@runOnUiThread
                 list[idx].text = reply
                 list[idx].pending = false
                 adapter.notifyItemChanged(idx)
@@ -89,6 +95,60 @@ class ChatActivity : AppCompatActivity() {
                 PetBus.setState(PetStateLite.HAPPY)
             }
         }.start()
+    }
+
+    private fun showMenu() {
+        val items = arrayOf("跳过当前请求", "清空本会话消息", "删除本会话")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(session.title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> skipPending()
+                    1 -> androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("清空消息")
+                        .setMessage("本会话里的全部消息会被清掉，会话本身保留。")
+                        .setPositiveButton("清空") { _, _ ->
+                            reqToken++
+                            SessionStore.clear(session.id)
+                            adapter.notifyDataSetChanged()
+                            toast("消息已清空")
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
+                    else -> {
+                        androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("删除会话")
+                            .setMessage("会话和消息会一起删掉，无法恢复。")
+                            .setPositiveButton("删除") { _, _ ->
+                                reqToken++
+                                SessionStore.remove(session.id)
+                                finish()
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun skipPending() {
+        val list = SessionStore.messages(session.id)
+        val i = list.indexOfLast { it.pending }
+        if (i < 0) {
+            toast("现在没有在跑的请求")
+            return
+        }
+        reqToken++
+        list[i].pending = false
+        list[i].text = "已跳过（这条回复回来后会被丢弃）"
+        adapter.notifyItemChanged(i)
+        SessionStore.touch(session.id, "已跳过", "done")
+        PetBus.setState(PetStateLite.IDLE)
+    }
+
+    private fun toast(msg: String) {
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroy() {
