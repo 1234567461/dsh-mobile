@@ -127,6 +127,11 @@ else
   npm install -g "${SPEC}" --no-audit --no-fund --engine-strict=false
   echo "√ npm 安装完成"
 fi
+# dsh plugin 底层调用 pnpm；Node 自带 npm 但不带 pnpm，这里顺手装上
+echo "→ 安装 pnpm（插件管理需要）"
+npm install -g pnpm --no-audit --no-fund || echo "！pnpm 未装上，插件市场会不可用"
+ln -sf /opt/node/bin/pnpm /usr/local/bin/pnpm 2>/dev/null || true
+
 # 装完之后的补丁阶段不再用 set -e：这些补丁失败不应该让整次安装判负
 set +e
 echo "→ 补原生模块（koffi）"
