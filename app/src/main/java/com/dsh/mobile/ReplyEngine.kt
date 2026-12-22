@@ -24,7 +24,7 @@ object ReplyEngine {
             return "当前开启了纯离线模式，不会发起任何外网请求，这条消息只在本地留档。\n\n把「纯离线模式」关掉，或在设置里配好直连模型 / 远程主机，我再真正执行。"
         }
         return when (Prefs.engineMode) {
-            Prefs.MODE_DIRECT -> direct(prompt)
+            Prefs.MODE_DIRECT -> direct(prompt, onProgress)
             Prefs.MODE_REMOTE -> remote(prompt)
             else -> local(prompt, chatSessionId, onProgress)
         }
@@ -36,13 +36,17 @@ object ReplyEngine {
         return if (mem.isBlank()) base else base + "\n\n" + mem
     }
 
-    private fun direct(prompt: String): String {
+    private fun direct(prompt: String, onProgress: ((String) -> Unit)?): String {
         val p = Providers.active()
         if (p.apiKey.isBlank() && p.kind != "ollama") {
             return "「" + p.name + "」还没有填 Key。\n\n到「工具 → 模型供应商」里补上，" +
                 "或者换一个已配置的供应商，这条消息就会真的发给模型。\n\n（本条是本地回执，没有发出任何请求）"
         }
-        return LlmClient.chat(p, systemPrompt(), prompt)
+        // 直连也能真的动手：带上 run_command 工具，需要看/做的时候由模型发起调用
+        val sys = systemPrompt() +
+            "\n\n你可以调用 run_command 工具在用户手机本地（Android shell 或 proot Ubuntu）执行命令。" +
+            "凡是需要查看、运行、安装、改文件的事，直接调用工具拿真实结果，不要只给思路或说自己只能对话。"
+        return LlmClient.chatWithTools(p, sys, prompt, onProgress)
     }
 
     private fun remote(prompt: String): String {
@@ -158,6 +162,137 @@ object ReplyEngine {
 }
 
 object LlmClient {
+
+    private const val MAX_TOOL_STEPS = 8
+
+    private fun toolsJson(): JSONArray = JSONArray().put(JSONObject().apply {
+        put("type", "function")
+        put("function", JSONObject().apply {
+            put("name", "run_command")
+            put("description", "在用户手机本地执行一条 shell 命令并返回输出（Android 宿主机 /system/bin/sh，或装好的 proot Ubuntu）。适合查看文件、查系统与网络信息、跑脚本、装命令行工具。")
+            put("parameters", JSONObject().apply {
+                put("type", "object")
+                put("properties", JSONObject().apply {
+                    put("command", JSONObject().apply {
+                        put("type", "string")
+                        put("description", "要执行的 shell 命令")
+                    })
+                    put("timeout_seconds", JSONObject().apply {
+                        put("type", "integer")
+                        put("description", "超时秒数，默认 60，最大 300")
+                    })
+                })
+                put("required", JSONArray().put("command"))
+            })
+        })
+    })
+
+    /**
+     * 直连模式 + 工具调用：OpenAI 兼容的 tools / tool_calls 循环。
+     * 最多 8 步，模型每次都拿到真实命令输出；供应商不支持 tools 时自动退回纯对话。
+     */
+    fun chatWithTools(p: Provider, system: String, prompt: String, onProgress: ((String) -> Unit)?): String {
+        val base = p.baseUrl.trimEnd('/')
+        val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+        val messages = JSONArray()
+        messages.put(JSONObject().apply { put("role", "system"); put("content", system) })
+        messages.put(JSONObject().apply { put("role", "user"); put("content", prompt) })
+        var plain = false
+        for (step in 1..MAX_TOOL_STEPS) {
+            val body = JSONObject().apply {
+                put("model", p.model)
+                put("stream", false)
+                put("messages", messages)
+                if (!plain) put("tools", toolsJson())
+            }
+            val resp = try {
+                Http.postJson(url, body.toString(), p.apiKey, 90000)
+            } catch (e: Throwable) {
+                // 有些供应商 / 模型不认 tools 参数，第一步就报错的话退回纯对话再试一次
+                if (!plain && step == 1) { plain = true; continue }
+                return "请求失败：" + (e.message ?: e.javaClass.simpleName) +
+                    "\n\n检查 Base URL（形如 https://api.deepseek.com/v1）、Key 是否有效、模型是否支持 tools 调用。"
+            }
+            val obj = JSONObject(resp)
+            recordUsage(obj.optJSONObject("usage"))
+            val choices = obj.optJSONArray("choices")
+            if (choices == null || choices.length() == 0) {
+                val err = obj.optJSONObject("error")
+                return "接口没有返回 choices：" + (err?.optString("message") ?: resp.take(300))
+            }
+            val msg = choices.getJSONObject(0).optJSONObject("message")
+                ?: return "接口返回里没有 message。"
+            val calls = msg.optJSONArray("tool_calls")
+            if (calls == null || calls.length() == 0) {
+                return msg.optString("content").orEmpty().ifBlank { "模型返回了空内容。" }
+            }
+            // 回填 assistant 的 tool_calls 消息
+            messages.put(JSONObject().apply {
+                put("role", "assistant")
+                val c = msg.optString("content").orEmpty()
+                if (c.isNotEmpty()) put("content", c) else put("content", JSONObject.NULL)
+                put("tool_calls", calls)
+            })
+            for (i in 0 until calls.length()) {
+                val call = calls.getJSONObject(i)
+                val id = call.optString("id")
+                val fn = call.optJSONObject("function")
+                val name = fn?.optString("name").orEmpty()
+                val rawArgs = fn?.optString("arguments").orEmpty()
+                val args = runCatching { JSONObject(rawArgs) }.getOrElse { JSONObject() }
+                val command = args.optString("command")
+                val timeoutSec = args.optInt("timeout_seconds", 60).coerceIn(5, 300)
+                val result = if (name == "run_command" && command.isNotBlank()) {
+                    onProgress?.invoke("正在执行命令：" + command.replace(Regex("\\s+"), " ").trim().take(60))
+                    runShell(command, timeoutSec)
+                } else {
+                    "未知工具或缺少 command 参数：" + name
+                }
+                messages.put(JSONObject().apply {
+                    put("role", "tool")
+                    put("tool_call_id", id)
+                    put("content", result.take(6000))
+                })
+            }
+            onProgress?.invoke("已拿到命令输出，继续思考…")
+        }
+        return "工具调用超过 " + MAX_TOOL_STEPS + " 步上限，已停止。把问题拆小一点再试。"
+    }
+
+    /** 优先在装好的 proot Ubuntu 里跑；没有 rootfs 就退回 Android 宿主机 shell */
+    private fun runShell(cmd: String, timeoutSec: Int): String {
+        val useProot = Prefs.rootfsReady && LocalRuntime.abiTag() != null &&
+            runCatching { LocalRuntime.proot.exists() }.getOrDefault(false)
+        if (useProot) {
+            val sb = StringBuilder()
+            val code = LocalRuntime.exec(cmd, onLog = { line -> if (!line.startsWith("· ")) sb.append(line).append("\n") })
+            val out = sb.toString().trimEnd()
+            return "[proot Ubuntu · 退出码 " + code + "]\n" + out.takeLast(4000)
+        }
+        return try {
+            val pb = ProcessBuilder("/system/bin/sh", "-c", cmd)
+            pb.redirectErrorStream(true)
+            val proc = pb.start()
+            val out = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    proc.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { l -> out.append(l).append("\n") }
+                    }
+                }
+            }
+            reader.start()
+            val done = proc.waitFor(timeoutSec.toLong(), java.util.concurrent.TimeUnit.SECONDS)
+            if (!done) {
+                runCatching { proc.destroy() }
+                return "[超时 " + timeoutSec + "s，已终止]\n" + out.toString().takeLast(4000)
+            }
+            runCatching { reader.join(1000) }
+            "[Android sh · 退出码 " + proc.exitValue() + "]\n" + out.toString().trimEnd().takeLast(4000)
+        } catch (e: Throwable) {
+            "执行失败：" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
 
     fun chat(p: Provider, system: String, prompt: String): String {
         val base = p.baseUrl.trimEnd('/')
