@@ -42,7 +42,13 @@ object DshPlugins {
             return true
         }
         onLog("… rootfs 里没有 pnpm（dsh plugin 靠它装插件），先装一个")
-        val code = LocalRuntime.exec("npm install -g pnpm --no-audit --no-fund", onLog = onLog)
+        // 不能用 pnpm@latest：pnpm 12 起改发预编译二进制，只覆盖常见平台，
+        // 32 位 ARM（linux-arm）直接报 "does not ship a prebuilt binary"。
+        // 10.34.10 是纯 JS 包（bin/pnpm.cjs），Node 18+ 即可跑，且支持 allowBuilds。
+        val code = LocalRuntime.exec(
+            "npm install -g pnpm@10.34.10 --ignore-scripts --no-audit --no-fund",
+            onLog = onLog
+        )
         if (!bin.exists()) {
             onLog("× pnpm 没装上（退出码 " + code + "），检查网络后重试")
             return false
