@@ -49,7 +49,7 @@ class SimpleListActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_simple_list)
-        mode = intent.getStringExtra(MODE_PLUGINS)?.let { it } ?: intent.getStringExtra("mode") ?: MODE_PROVIDERS
+        mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_PROVIDERS
 
         tvTitle = findViewById(R.id.tv_title)
         tvSub = findViewById(R.id.tv_sub)
@@ -167,7 +167,7 @@ class SimpleListActivity : AppCompatActivity() {
                             } + " · " + timeText(a.createdAt),
                             when (a.state) {
                                 "allowed" -> "已允许"
-                                "denied" -> "已拒绍"
+                                "denied" -> "已拒绝"
                                 else -> "待确认"
                             },
                             when (a.state) {
@@ -186,7 +186,7 @@ class SimpleListActivity : AppCompatActivity() {
                                         PetBus.setState(PetStateLite.WORK)
                                         refresh()
                                     }
-                                    .setNegativeButton("拒绍") { _, _ ->
+                                    .setNegativeButton("拒绝") { _, _ ->
                                         a.state = "denied"
                                         Store.saveApprovals(Store.approvals().map { if (it.id == a.id) a else it })
                                         PetBus.setState(PetStateLite.IDLE)
