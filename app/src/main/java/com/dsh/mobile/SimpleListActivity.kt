@@ -49,7 +49,7 @@ class SimpleListActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_simple_list)
-        mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_PROVIDERS
+        mode = intent.getStringExtra(MODE_PLUGINS)?.let { it } ?: intent.getStringExtra("mode") ?: MODE_PROVIDERS
 
         tvTitle = findViewById(R.id.tv_title)
         tvSub = findViewById(R.id.tv_sub)
@@ -167,7 +167,7 @@ class SimpleListActivity : AppCompatActivity() {
                             } + " · " + timeText(a.createdAt),
                             when (a.state) {
                                 "allowed" -> "已允许"
-                                "denied" -> "已拒绝"
+                                "denied" -> "已拒绍"
                                 else -> "待确认"
                             },
                             when (a.state) {
@@ -186,7 +186,7 @@ class SimpleListActivity : AppCompatActivity() {
                                         PetBus.setState(PetStateLite.WORK)
                                         refresh()
                                     }
-                                    .setNegativeButton("拒绝") { _, _ ->
+                                    .setNegativeButton("拒绍") { _, _ ->
                                         a.state = "denied"
                                         Store.saveApprovals(Store.approvals().map { if (it.id == a.id) a else it })
                                         PetBus.setState(PetStateLite.IDLE)
@@ -433,7 +433,8 @@ class SimpleListActivity : AppCompatActivity() {
         dlg.show()
 
         Thread {
-            val ok = LocalRuntime.installPlugin(p.cmd, ::log)
+            // DshPlugins.install 先自动补 pnpm、放行 pnpm 构建脚本，再跑 dsh plugin add
+            val ok = DshPlugins.install(p.cmd, ::log)
             val cancelled = LocalRuntime.cancelled
             ui.post {
                 RuntimeService.finish(this, if (ok) p.name + " 已安装" else "安装未完成")
