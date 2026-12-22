@@ -232,6 +232,7 @@ class PetService : Service(), PetBus.Listener {
         val maxY = metrics.heightPixels - sizePx
         params.y = params.y.coerceIn(0, maxY)
         runCatching { wm.updateViewLayout(pet.parent as View, params) }
+        if (pet.state == PetState.HAPPY) pet.state = PetState.IDLE
         Prefs.petX = params.x
         Prefs.petY = params.y
     }
